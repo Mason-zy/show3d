@@ -7,10 +7,11 @@ import { pcdLoader } from './pcd.js';
 import { lasLoader } from './las.js';
 import { xyzLoader } from './xyz.js';
 import { posesLoader } from './poses.js';
+import { stepLoader } from './step.js';
 import { extOf } from './util.js';
 
 const LOADERS = [
-  gltfLoader, objLoader, stlLoader, fbxLoader,
+  gltfLoader, objLoader, stlLoader, fbxLoader, stepLoader,
   plyLoader, pcdLoader, lasLoader, xyzLoader, posesLoader,
 ];
 

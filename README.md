@@ -19,6 +19,7 @@ npm run dev        # http://localhost:5178
 | `.obj` (+ `.mtl` + 贴图) | 同批次一起拖进来即可 |
 | `.stl` | 二进制与 ASCII |
 | `.fbx` | 二进制与 ASCII |
+| `.step` `.stp` `.iges` `.igs` `.brep` `.brp` | CAD 实体（B-rep），靠 OpenCASCADE 的 WASM 内核三角化；AP203 / AP214 / AP242 常见；首次打开先加载约 3 MB（gzip）内核，之后复用 |
 | `.ply` | 自动分辨网格、点云、高斯泼溅三种内容；保留 `intensity` 属性 |
 | `.pcd` | ASCII / binary |
 | `.las` `.laz` | LAS 1.2–1.4，点格式 0–10；保留 RGB、分类与回波强度；LAZ 靠 WASM 解压 |
@@ -49,7 +50,9 @@ npm run dev        # http://localhost:5178
 - **LAZ 解压是同步的**，`laz-perf` 的逐点接口约 2 µs/点：300 万点约 8 秒，1000 万点约 25 秒。期间有进度提示，界面不会冻结。
 - **千万点级别帧率取决于显卡**。没有做 LOD / 八叉树流式加载；再大的数据建议先转 COPC 或切片。
 - FBX 只做了加载验证，没有覆盖复杂骨骼动画场景。
-- `.e57` 与 CAD 格式（STEP/IFC）尚未接入。
+- **CAD 内核不做 shape healing**。少数 STEP 文件的个别曲面内核无法三角化，回传的面没有内部三角形，渲染出来是「只有轮廓、能看穿的空壳」。这是上游的已知限制，不是 bug。
+- **CAD 大装配体会卡**。WASM 单线程，亚 MB 文件几百毫秒，10 MB 级要数秒，50 MB 以上会出现可感知停顿。
+- `.e57` 与 IFC 尚未接入。
 
 ## 结构
 
@@ -59,7 +62,9 @@ src/
   core/viewer.js       场景、相机取景、着色、比例尺
   core/colors.js       高度色带与分类色板（sRGB→线性转换）
   loaders/registry.js  扩展名 → loader 分发
+  loaders/step.js      STEP/IGES/BREP（懒加载 OpenCASCADE WASM 内核）
   loaders/*.js         各格式解析
+public/occt/           CAD 内核（occt-import-js + .wasm，打开 CAD 文件时才注入）
 tools/
   make-samples.mjs     生成 public/samples 下的示例文件
   make-laz.py          scan.las → scan.laz（需要 laspy + lazrs）
@@ -91,6 +96,13 @@ python tools/make-laz.py         # 生成 scan.laz，需要 pip install laspy la
 - 网格文档用 ACES 色调映射（接近 Blender 的 Filmic/AgX，高光不会糊成一片白），
   点云保持线性输出，否则色带会被压暗。
 - `laz-perf` 的 `LASZip.open()` 必须传入**完整 LAZ 文件**，只给点数据段会抛 C++ 异常。
+- **CAD 内核是 UMD 全局工厂**（`occtimportjs().then(engine => ...)`），不是 ESM，所以走 `<script>` 注入而不是 `import`。
+  `locateFile` 必须指向 `occt/` 同目录，否则运行时找不到同名 `.wasm`；engine promise 要缓存，
+  首次要花数百毫秒到数秒实例化，之后复用。主 bundle 里不含引擎代码，首屏零成本。
+- **这一版 `occt-import-js` 的 `root` 树不带 `meshIndex`**，无法从树节点找回对应的网格。
+  几何只能按 `result.meshes[]` 的顺序遍历，树上的名字用于给网格命名。
+- `brep_faces` 是 `[{first, last, color}]` 的**三角形区间**（不是索引区间），切片时 `first * 3` 起算；
+  顶点索引仍是全局的，拆成多个 geometry 时不需要重排 `position`。
 
 ## 部署
 

@@ -96,6 +96,9 @@ python tools/make-laz.py         # 生成 scan.laz，需要 pip install laspy la
 - 网格文档用 ACES 色调映射（接近 Blender 的 Filmic/AgX，高光不会糊成一片白），
   点云保持线性输出，否则色带会被压暗。
 - `laz-perf` 的 `LASZip.open()` 必须传入**完整 LAZ 文件**，只给点数据段会抛 C++ 异常。
+- **有的 GLB 会带 `"images[].bufferView": -1`**（Omniverse GLTF Converter 对没导出的 UDIM 贴图就是这么写的），
+  three 读到这里会抛 `Cannot read properties of undefined (reading 'extensions')`。
+  加载前先扫一遍 images，坏的换成 1×1 占位图和 data URI，并在提示里说明缺了几张。
 - **CAD 内核是 UMD 全局工厂**（`occtimportjs().then(engine => ...)`），不是 ESM，所以走 `<script>` 注入而不是 `import`。
   `locateFile` 必须指向 `occt/` 同目录，否则运行时找不到同名 `.wasm`；engine promise 要缓存，
   首次要花数百毫秒到数秒实例化，之后复用。主 bundle 里不含引擎代码，首屏零成本。

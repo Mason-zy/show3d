@@ -251,9 +251,26 @@ function esc(s) {
   }[c]));
 }
 
+/* 读取中的占位标签：大文件要几秒到几十秒，先让用户在标签栏里看到进度 */
+const pendingTabs = new Map();
+let pendingSeq = 0;
+
+function addPendingTab(name) {
+  const id = `pending-${++pendingSeq}`;
+  pendingTabs.set(id, name);
+  renderTabs();
+  return id;
+}
+
+function removePendingTab(id) {
+  if (!pendingTabs.delete(id)) return;
+  renderTabs();
+}
+
 function renderTabs() {
-  ui.tabs.hidden = docs.length === 0;
-  ui.tabList.innerHTML = docs
+  ui.tabs.hidden = docs.length === 0 && pendingTabs.size === 0;
+
+  const done = docs
     .map((d) => {
       const layers = d.layers || [];
       const extra = layers.length > 1 ? `<span class="tab-count">+${layers.length - 1}</span>` : '';
@@ -266,6 +283,19 @@ function renderTabs() {
       </div>`;
     })
     .join('');
+
+  const pending = [...pendingTabs.values()]
+    .map(
+      (name) => `<div class="tab is-pending">
+        <span class="tab-main">
+          <span class="tab-name">${esc(name)}</span>
+        </span>
+        <span class="tab-spin" aria-label="读取中"></span>
+      </div>`
+    )
+    .join('');
+
+  ui.tabList.innerHTML = done + pending;
 }
 
 function activate(doc, opts = {}) {
@@ -506,6 +536,7 @@ async function openFiles(fileList) {
     };
 
     if (big) toast(`正在读取 ${main.name}（${formatBytes(main.size)}）…`, false, true);
+    const pendingId = addPendingTab(main.name);
 
     try {
       const result = await loadFiles(g.files, ctx);
@@ -547,6 +578,7 @@ async function openFiles(fileList) {
       hideToast();
       if (sid === session) toast(err?.message || `${main.name} 打不开`, true);
     } finally {
+      removePendingTab(pendingId);
       ctx.manager?.disposeUrls?.();
     }
   }

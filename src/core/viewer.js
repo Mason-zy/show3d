@@ -290,9 +290,20 @@ export class Viewer {
     root.traverse((o) => {
       if (o.isMesh && o.geometry) {
         const g = o.geometry;
-        if (!g.userData._origColor) {
+        if (g.userData._origColor === undefined) {
           const attr = g.getAttribute('color');
-          g.userData._origColor = attr ? attr.array.slice() : null;
+          if (attr) {
+            // 统一转为 3 分量浮点 RGB，兼容 VEC4(RGBA) 与归一化整型顶点色
+            const rgb = new Float32Array(attr.count * 3);
+            for (let i = 0; i < attr.count; i++) {
+              rgb[i * 3] = attr.getX(i);
+              rgb[i * 3 + 1] = attr.getY(i);
+              rgb[i * 3 + 2] = attr.getZ(i);
+            }
+            g.userData._origColor = rgb;
+          } else {
+            g.userData._origColor = null;
+          }
           g.userData._count = g.getAttribute('position')?.count || 0;
         }
         const cloneMat = (m) => {

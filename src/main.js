@@ -692,7 +692,7 @@ function clearDropHint() {
 
 /** 找鼠标落在哪个标签的前/后半区 */
 function dropTarget(clientX) {
-  const tabs = [...ui.tabList.querySelectorAll('.tab')];
+  const tabs = [...ui.tabList.querySelectorAll('.tab:not(.is-pending)')];
   for (const el of tabs) {
     const r = el.getBoundingClientRect();
     if (clientX < r.left + r.width / 2) return { el, beforeId: Number(el.dataset.id) };

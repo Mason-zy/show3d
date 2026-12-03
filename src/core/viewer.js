@@ -281,6 +281,11 @@ export class Viewer {
     this.axesGroup = null;
   }
 
+  _materialsOf(o) {
+    if (!o.material) return [];
+    return Array.isArray(o.material) ? o.material : [o.material];
+  }
+
   _prepareMaterials(root) {
     root.traverse((o) => {
       if (o.isMesh && o.geometry) {
@@ -290,11 +295,16 @@ export class Viewer {
           g.userData._origColor = attr ? attr.array.slice() : null;
           g.userData._count = g.getAttribute('position')?.count || 0;
         }
-        o.material = o.material.clone();
-        // 记住材质原来的基色，切回"原色"时要还原
-        o.material.userData.origColor = o.material.color.getHex();
-      } else if (o.isPoints && o.geometry) {
-        o.material = o.material.clone();
+        const cloneMat = (m) => {
+          const c = m.clone();
+          // 记住材质原来的基色，切回"原色"时要还原
+          if (c.color) c.userData.origColor = c.color.getHex();
+          return c;
+        };
+        if (Array.isArray(o.material)) o.material = o.material.map(cloneMat);
+        else if (o.material) o.material = cloneMat(o.material);
+      } else if (o.isPoints && o.geometry && o.material) {
+        o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
       }
     });
   }
@@ -404,8 +414,9 @@ export class Viewer {
 
   setWireframe(on) {
     this.contentGroup.traverse((o) => {
-      if (o.isMesh && o.material && 'wireframe' in o.material) {
-        o.material.wireframe = on;
+      if (!o.isMesh) return;
+      for (const m of this._materialsOf(o)) {
+        if ('wireframe' in m) m.wireframe = on;
       }
     });
   }
@@ -463,28 +474,36 @@ export class Viewer {
         const pos = geo.getAttribute('position');
         if (!pos) return;
         const count = pos.count;
+        const mats = this._materialsOf(o);
 
         if (mode === 'solid') {
-          o.material.vertexColors = false;
-          o.material.color.set(SOLID_MESH);
-          o.material.needsUpdate = true;
+          for (const m of mats) {
+            m.vertexColors = false;
+            if (m.color) m.color.set(SOLID_MESH);
+            m.needsUpdate = true;
+          }
           return;
         }
 
         if (mode === 'source') {
-          o.material.vertexColors = false;
-          o.material.color.set(SOURCE_COLORS[o.userData.sourceIndex % SOURCE_COLORS.length]);
-          o.material.needsUpdate = true;
+          const sc = SOURCE_COLORS[o.userData.sourceIndex % SOURCE_COLORS.length];
+          for (const m of mats) {
+            m.vertexColors = false;
+            if (m.color) m.color.set(sc);
+            m.needsUpdate = true;
+          }
           return;
         }
 
         // 原色：文件自己的材质（贴图 + 基色）就是原色，网格没有顶点色时不要动它。
         // 之前这里会退回高度色带，把贴图和基色全盖掉，看起来像一片绿。
         if (mode === 'rgb' && !geo.userData._origColor) {
-          o.material.vertexColors = false;
-          const orig = o.material.userData?.origColor;
-          if (orig !== undefined) o.material.color.setHex(orig);
-          o.material.needsUpdate = true;
+          for (const m of mats) {
+            m.vertexColors = false;
+            const orig = m.userData?.origColor;
+            if (orig !== undefined && m.color) m.color.setHex(orig);
+            m.needsUpdate = true;
+          }
           return;
         }
 
@@ -500,9 +519,11 @@ export class Viewer {
           heightRamp(pos.array, count, yMin, yMax, arr);
         }
         geo.getAttribute('color').needsUpdate = true;
-        o.material.vertexColors = true;
-        o.material.color.set(0xffffff);
-        o.material.needsUpdate = true;
+        for (const m of mats) {
+          m.vertexColors = true;
+          if (m.color) m.color.set(0xffffff);
+          m.needsUpdate = true;
+        }
       }
     });
   }
